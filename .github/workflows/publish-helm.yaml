@@ -6,9 +6,6 @@ on:
       - main
     tags:
       - 'v*'
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 env:
@@ -38,23 +35,20 @@ jobs:
         with:
           version: 'latest'
       
-      - name: Determine tag
-        id: tag
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG=${GITHUB_REF#refs/tags/}
-          elif [[ "${{ github.event_name }}" == "push" ]]; then
-            TAG=v0.1.0-latest
-          else
-            TAG=v0.1.0-${GITHUB_SHA::8}-test
-          fi
-          echo "tag=${TAG}" >> $GITHUB_OUTPUT
-      
       - name: Log in to Container Registry
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ${{ env.REGISTRY }} --username ${{ github.actor }} --password-stdin
-      
-      - name: Build and publish Helm chart
-        run: |
-          make helm-publish TAG=${{ steps.tag.outputs.tag }} REGISTRY=ghcr.io/mellanox
 
+      - name: Build and publish Helm charts
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tags=("${GITHUB_REF#refs/tags/}")
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            tags=("v0.1.0-${GITHUB_SHA::8}-test" v0.1.0-latest)
+          else
+            tags=("v25.7.1-${GITHUB_SHA::7}")
+          fi
+
+          for tag in "${tags[@]}"; do
+            make helm-publish TAG="$tag" REGISTRY=ghcr.io/mellanox
+          done
