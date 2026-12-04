@@ -40,6 +40,8 @@ jobs:
             TAG=${GITHUB_REF#refs/tags/}
           elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
             TAG=v0.1.0-${GITHUB_SHA::8}-test
+            # Note: Serialize latest-tag promotion across images and charts.
+            # An older main build can finish late and overwrite latest.
             LATEST=,$IMAGE_NAME:v0.1.0-latest
           elif [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             TAG=v0.1.0-${GITHUB_SHA::8}-test
