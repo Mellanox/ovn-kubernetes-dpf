@@ -9,6 +9,8 @@ on:
   pull_request:
     branches:
       - main
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 env:
@@ -38,28 +40,29 @@ jobs:
         with:
           version: 'latest'
       
-      - name: Determine tag
-        id: tag
+      - name: Build Helm chart for validation
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG=${GITHUB_REF#refs/tags/}
-          else
-            TAG=v25.7.1-${GITHUB_SHA::7}
-          fi
-          echo "tag=${TAG}" >> $GITHUB_OUTPUT
-      
+          make helm-build TAG="v0.1.0-${GITHUB_SHA::8}-test" REGISTRY=ghcr.io/mellanox
+
       - name: Log in to Container Registry
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ${{ env.REGISTRY }} --username ${{ github.actor }} --password-stdin
-      
-      - name: Build Helm chart
-        if: github.event_name == 'pull_request'
-        run: |
-          make helm-build TAG=${{ steps.tag.outputs.tag }} REGISTRY=ghcr.io/mellanox
-      
-      - name: Build and publish Helm chart
-        if: github.event_name != 'pull_request'
-        run: |
-          make helm-publish TAG=${{ steps.tag.outputs.tag }} REGISTRY=ghcr.io/mellanox
 
+      - name: Build and publish Helm charts
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tags=("${GITHUB_REF#refs/tags/}")
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            # Note: Serialize latest-tag promotion across images and charts.
+            # An older main build can finish late and overwrite latest.
+            tags=("v0.1.0-${GITHUB_SHA::8}-test" v0.1.0-latest)
+          else
+            tags=("v25.7.1-${GITHUB_SHA::7}")
+          fi
+
+          for tag in "${tags[@]}"; do
+            make helm-publish TAG="$tag" REGISTRY=ghcr.io/mellanox
+          done
