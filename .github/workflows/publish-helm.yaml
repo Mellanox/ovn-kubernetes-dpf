@@ -6,6 +6,11 @@ on:
       - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 env:
@@ -35,11 +40,18 @@ jobs:
         with:
           version: 'latest'
       
+      - name: Build Helm chart for validation
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: |
+          make helm-build TAG="v0.1.0-${GITHUB_SHA::8}-test" REGISTRY=ghcr.io/mellanox
+
       - name: Log in to Container Registry
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ${{ env.REGISTRY }} --username ${{ github.actor }} --password-stdin
 
       - name: Build and publish Helm charts
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             tags=("${GITHUB_REF#refs/tags/}")
